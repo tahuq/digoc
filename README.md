@@ -1,27 +1,18 @@
 # digoc
 
-digoc validates monetary amounts for discount trace and reports problems in a stable, sortable format.
+digoc is a Python utility that inspects color values for oklch convert issues and returns a precise exit code.
 
-Discount trace checks for monetary amounts (python, single file, no dependencies)
+digoc - oklch convert for color values, in Python
 
+## More docs
 
-## Documentation
+- [Usage](./USAGE.md)
+- [Design](./DESIGN.md)
 
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about discount trace
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/tahuq/digoc/releases) and [wiki](https://github.com/tahuq/digoc/wiki)
-
-## The problem
-
-What goes wrong in practice: floating-point arithmetic cannot represent most decimal cents exactly; and separately, splitting an amount three ways must place the leftover cent somewhere.
-
-## Quick start
+## Running it
 
 ```sh
-python -m digoc sample.money
+python -m digoc sample.color
 ```
 
 From code:
@@ -29,70 +20,85 @@ From code:
 ```python
 from main import run
 
-code = run(["--stop", "sample.money"])
+code = run(["--format ndjson", "sample.color"])
 raise SystemExit(code)
 ```
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Exit codes: 0 clean, 1 findings, 2 unreadable input.
 
-## Checks
+## Motivation
 
-- Currencies have different minor units: JPY has none, KWD has three.
-- A symbol like $ is shared by many currencies.
-- Rounding rules (half-even vs half-up) change totals.
-- ISO 4217 codes change when currencies are redenominated.
+Background. Named CSS colors differ slightly from X11 names with the same spelling. On top of that, WCAG contrast uses relative luminance, not perceived lightness.
 
-## Setup
+## Getting it
 
 ```sh
 pip install git+https://github.com/tahuq/digoc
 ```
 
-Zero dependencies; requires Python 3.10 or newer.
+Single file, standard library only. Works on Python 3.10 or newer.
 
-## Command-line options
+## What it catches
+
+- SRGB values are gamma-encoded, so averaging them darkens the result.
+- Hex colors come in 3, 4, 6 and 8 digit forms.
+- Alpha may be written as 0-1 or as a percentage.
+- HSL lightness is not perceptually uniform; OKLCH is closer.
+
+## Flags
 
 | Option | Effect |
 |---|---|
-| `--apply` | write fixes to a new file |
-| `--stop` | halt after the first failing check |
-| `--from-stdin` | take input on standard input |
-| `--json` | emit a JSON array of findings |
-| `--no-output` | only the exit status matters |
+| `--format ndjson` | one JSON object per finding |
+| `--limit N` | inspect at most N colors |
+| `-` | read from stdin |
 
-## Not supported
+## Known gaps
 
-No automatic repair of broken amounts; they are listed instead.
+Malformed colors are flagged, not repaired.
 
-## Reporting issues
+## Questions
 
-Open an issue with the smallest amount that shows the problem.
+**Will it modify my color values?**
+No. `--write` creates a separate file and leaves the original alone.
 
-## Reference
+**Is the ordering deterministic?**
+Findings are ordered by position, then by rule name.
 
-Floating-point arithmetic cannot represent most decimal cents exactly. Splitting an amount three ways must place the leftover cent somewhere. Currencies have different minor units: JPY has none, KWD has three. A symbol like $ is shared by many currencies. Rounding rules (half-even vs half-up) change totals. ISO 4217 codes change when currencies are redenominated.
+**How big can inputs be?**
+Inputs are processed color by color, so size is bounded by disk, not memory.
 
-## Example run
+**Why one file?**
+So it can be vendored into a repo and reviewed in a few minutes.
+
+
+## Helping out
+
+Patches with a fixture are easy to merge.
+
+## Notes on color values
+
+Named CSS colors differ slightly from X11 names with the same spelling. WCAG contrast uses relative luminance, not perceived lightness. SRGB values are gamma-encoded, so averaging them darkens the result. Hex colors come in 3, 4, 6 and 8 digit forms. Alpha may be written as 0-1 or as a percentage. HSL lightness is not perceptually uniform; OKLCH is closer.
+
+## Sample output
 
 ```
-[FIXABLE] digoc amount=1 floating-point arithmetic cannot represent most decimal cent
-[WARN] digoc amount=2 splitting an amount three ways must place the leftover cent 
-[FIXABLE] digoc amount=3 currencies have different minor units: JPY has none, KWD has
-[FIXABLE] digoc amount=4 a symbol like $ is shared by many currencies
+digoc [note] color #1: named CSS colors differ slightly from X11 names with the sam
+digoc [note] color #2: WCAG contrast uses relative luminance, not perceived lightne
+digoc [note] color #3: sRGB values are gamma-encoded, so averaging them darkens the
+digoc [note] color #4: hex colors come in 3, 4, 6 and 8 digit forms
+digoc [note] color #5: alpha may be written as 0-1 or as a percentage
+digoc [pass] color #6: HSL lightness is not perceptually uniform; OKLCH is closer
 ```
 
-## How it is tested
+## Tests
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
 
-## Principles
+## Choices made
 
-Everything is a command-line option. Unclear input is flagged rather than interpreted. Results on stdout, errors on stderr.
+Flags only, no config file. Findings go to stdout, diagnostics to stderr. Strict by default, with flags to loosen.
 
-## Releases
+## History
 
-- 0.1.0 published as a GitHub release.
-
-## Scope
-
-digoc only handles discount trace for monetary amounts. Anything outside that, such as converting formats or fixing unrelated problems, is left to other tools so the output stays small and predictable.
+- v0.1.0: initial tagged release.
